@@ -1,0 +1,72 @@
+# Loungecat Client for Linux, compiled (no source in what we ship) on GitHub's Linux, not in WSL.
+#
+# This runs in the public releases repository, where GitHub's Actions are free. installer/release.ps1
+# (installer/build_linux.ps1) hands it the files it needs on a draft release nobody else can see, starts it, takes the
+# package, and deletes the draft and the results. The source of this file is installer/linux-build.yml in the code
+# repository; build_linux.ps1 keeps this copy the same.
+name: Linux client
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version"
+        required: true
+      input:
+        description: "The draft release (its id) holding this build's files"
+        required: true
+
+permissions:
+  contents: write   # reading the draft release with this build's files
+
+env:
+  LOUNGECAT_VERSION: ${{ inputs.version }}
+
+jobs:
+  client:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: This build's files (from the draft release that build_linux.ps1 made for it)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_ID: ${{ inputs.input }}
+        run: |
+          set -euo pipefail
+          case "$INPUT_ID" in (*[!0-9]*|'') echo "Not a release id: $INPUT_ID"; exit 1;; esac
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases/$INPUT_ID/assets" -q '.[] | select(.name=="linux-input.tar.gz") | .id')
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/linux-input.tar.gz"
+          tar -xzf "$RUNNER_TEMP/linux-input.tar.gz"
+          ls
+
+      - name: Tools the compiler needs
+        run: sudo apt-get update -q && sudo apt-get install -y -q patchelf build-essential
+
+      - name: Pack, compile, pack again
+        run: |
+          set -euo pipefail
+          python3 installer/pack_client.py "$LOUNGECAT_VERSION"
+          package="$PWD/dist/LoungecatClient-$LOUNGECAT_VERSION.tar.gz"
+          mkdir -p build/linux-client
+          tar -xzf "$package" -C build/linux-client
+          sh installer/native/linux_compile.sh build/linux-client/loungecat-client "."
+          printf '%s\n' '#!/bin/sh' '# Loungecat in your tray: finds your server, pairs the first time, and opens Loungecat when you click it.' 'here="$(dirname "$(readlink -f "$0")")"' 'exec "$here/python/bin/python3" "$here/loungecat_client.py" "$@"' > build/linux-client/loungecat-client/loungecat-client
+          chmod 755 build/linux-client/loungecat-client/loungecat-client
+          (cd build/linux-client && tar -czf "$package" loungecat-client)
+          ls -l "$package"
+
+      - name: Check it
+        run: |
+          set -euo pipefail
+          python3 installer/native/no_source.py --folder build/linux-client
+          echo "PASS: no source in the Linux client"
+          test -x build/linux-client/loungecat-client/loungecat-client/../python/bin/python3 || test -x build/linux-client/loungecat-client/python/bin/python3
+          build/linux-client/loungecat-client/python/bin/python3 -c "import sys; print('PASS: its own Python', sys.version.split()[0])"
+          mkdir -p build/check && tar -xzf "dist/LoungecatClient-$LOUNGECAT_VERSION.tar.gz" -C build/check
+          test -x build/check/loungecat-client/loungecat-client
+          echo "PASS: the package unpacks with its launcher executable"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loungecat-linux-client
+          path: dist/LoungecatClient-*.tar.gz
+          retention-days: 1
