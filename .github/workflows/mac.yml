@@ -97,6 +97,7 @@ jobs:
           left=$(find "$app" -name "*.py" -path "*Resources/client/*" -not -path "*/python-*" -exec sh -c 'head -1 "$1" | grep -q "^# Starts Loungecat.s compiled" || echo "$1"' _ {} \;)
           if [ -n "$left" ]; then echo "FAIL: source in the app: $left"; exit 1; fi
           echo "PASS: no source in the app (machine code; launchers only)"
+          python3 installer/native/no_source.py --folder "$app"; echo "PASS: the release gate finds no source anywhere in the app"
           # A real program as the app (not a script): macOS only asks for Local Network access for an app it can name.
           file "$app/Contents/MacOS/Loungecat" | grep -q "Mach-O universal binary"; echo "PASS: the app's program is a native launcher (Apple Silicon and Intel)"
           test -x "$app/Contents/Resources/launch.sh"
@@ -281,6 +282,7 @@ jobs:
           left=$(find "$app" -name "*.py" -path "*Resources/app/*" -not -path "*/python-*" -exec sh -c 'head -1 "$1" | grep -q "^# Starts Loungecat.s compiled" || echo "$1"' _ {} \;)
           if [ -n "$left" ]; then echo "FAIL: source in the app: $left"; exit 1; fi
           echo "PASS: no source in the app (machine code; launchers only)"
+          python3 installer/native/no_source.py --folder "$app"; echo "PASS: the release gate finds no source anywhere in the app"
           res="$app/Contents/Resources"
           "$res/tools-arm64/ffmpeg" -hide_banner -version | head -1
           "$res/tools-arm64/fpcalc" -version
