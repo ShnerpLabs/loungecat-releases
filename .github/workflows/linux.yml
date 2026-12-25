@@ -51,7 +51,7 @@ jobs:
           sh installer/native/linux_compile.sh build/linux-client/loungecat-client "."
           printf '%s\n' '#!/bin/sh' '# Loungecat in your tray: finds your server, pairs the first time, and opens Loungecat when you click it.' 'here="$(dirname "$(readlink -f "$0")")"' 'exec "$here/python/bin/python3" "$here/loungecat_client.py" "$@"' > build/linux-client/loungecat-client/loungecat-client
           chmod 755 build/linux-client/loungecat-client/loungecat-client
-          (cd build/linux-client && tar -czf "$package" loungecat-client)
+          sh installer/native/linux_client.sh pack build/linux-client "$package"
           ls -l "$package"
 
       - name: Check it
@@ -64,6 +64,7 @@ jobs:
           mkdir -p build/check && tar -xzf "dist/LoungecatClient-$LOUNGECAT_VERSION.tar.gz" -C build/check
           test -x build/check/loungecat-client/loungecat-client
           echo "PASS: the package unpacks with its launcher executable"
+          sh installer/native/linux_client.sh try "dist/LoungecatClient-$LOUNGECAT_VERSION.tar.gz"
 
       - uses: actions/upload-artifact@v4
         with:
